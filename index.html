@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LEDシューティングの作り方｜データとプログラム</title>
+<meta name="description" content="光を撃ち落とすゲーム「LEDシューティング」の、3Dプリントのデータ・プログラム・シミュレーター・配線の表。">
+<meta property="og:title" content="LEDシューティングの作り方｜データとプログラム"><meta property="og:type" content="website">
+<style>
+:root{--ji:#1d2430;--usui:#5b6575;--sen:#d5dae2;--kami:#f4f6f9;--shiro:#fff;--aka:#d3302f;--ao:#2457c5;--midori:#1a8536;--daidai:#b8520a;--yoru:#12161f}
+*{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--kami);color:var(--ji);font:16px/1.8 "BIZ UDPGothic","Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
+.w{max-width:820px;margin:0 auto;padding:0 16px}
+header{background:var(--yoru);color:#fff;padding:36px 0 28px}
+h1{font-size:clamp(26px,6.5vw,42px);line-height:1.3;margin:0 0 8px;text-wrap:balance}header p{margin:0;color:#c5cddb}
+#obi{display:block;width:100%;height:26px;margin:24px 0 0;border-radius:6px;background:#05070c}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}nav a{color:#fff;text-decoration:none;border:1px solid #465168;border-radius:8px;padding:8px 14px;min-height:44px;display:flex;align-items:center}
+nav a:hover{background:#263045}
+section{padding:36px 0;border-bottom:1px solid var(--sen)}h2{font-size:24px;line-height:1.4;margin:0 0 8px}h3{font-size:17px;margin:24px 0 6px}
+p{margin:0 0 12px}small,.usui{color:var(--usui);font-size:14px}a{color:var(--ao)}ol,ul{margin:0 0 12px;padding-left:1.4em}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 20px;border-radius:10px;border:0;background:var(--ao);color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.b:hover{filter:brightness(1.12)}.b.n{background:var(--shiro);color:var(--ji);border:1px solid #98a2b3}.r{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+:focus-visible{outline:3px solid #f0a020;outline-offset:2px}
+pre{margin:0;background:var(--yoru);color:#dfe6f2;border-radius:10px;padding:16px;height:420px;overflow:auto;font:13px/1.6 "BIZ UDGothic",Consolas,Menlo,monospace;tab-size:2}
+.hyo{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--shiro)}th,td{text-align:left;padding:10px 12px;border:1px solid var(--sen)}th{background:#e8ecf2;font-weight:700}
+td b{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px;vertical-align:-1px;border:1px solid #0003}td.a{font-weight:700;font-size:18px;white-space:nowrap}
+.chu{background:#fff4e6;border-left:5px solid var(--daidai);padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0}.chu p:last-child{margin:0}
+footer{padding:28px 0 48px;color:var(--usui);font-size:14px}
+</style></head><body>
+<header><div class="w"><h1>LEDシューティングの作り方</h1><p>落ちてくる光を、同じ色のボタンで撃ち落とすゲーム。動画で使っているデータは、全部ここにあります。</p>
+<canvas id="obi" aria-hidden="true"></canvas>
+<nav><a href="#puro">プログラム</a><a href="#insatu">3Dプリント</a><a href="#simu">シミュレーター</a><a href="#haisen">配線の表</a><a href="#kau">買う物</a><a href="#komatta">動かない時</a></nav></div></header>
+<main>
+<section id="puro"><div class="w"><h2>プログラム</h2><p>「コピー」を押して、Arduino IDE（アルドゥイーノのソフト）に貼りつけてください。</p>
+<div class="r"><button class="b" id="kopi">プログラムをコピー</button><a class="b n" href="led_shooting.zip" download>ファイルでダウンロード</a></div><p id="kekka" class="usui" role="status" aria-live="polite"></p>
+<pre id="puroguramu" tabindex="0" aria-label="プログラム">// LEDシューティング（Arduino UNO ＋ LEDテープ WS2812B 60個 ＋ ボタン3つ ＋ 圧電スピーカー）
+// 落ちてくる光を、同じ色のボタンで撃ち落とすゲーム。60秒で何点取れるか。光が手元に着いたら終わり。
+// 【入れる前に】Arduino IDE の「ライブラリマネージャー」で FastLED を入れる。ボードは「Arduino UNO」を選ぶ。
+// 【つなぐ所】LEDテープ：赤=5V 緑=6 白=GND ／ ボタン：赤=2 青=3 緑=4 黒=GND ／ スピーカー：9 と 10
+// 【色がちがう時】下のほうの「GRB」を「RGB」に書きかえる。
+// 【むずかしさ】「調整パラメータ」の数字を変える。先にシミュレーターで試せる。
+#include &lt;FastLED.h&gt;
+#if defined(ESP32)
+  #include &lt;Preferences.h&gt;   // ハイスコア保存（NVS）
+#else
+  #include &lt;EEPROM.h&gt;        // ハイスコア保存（UNO の EEPROM）
+#endif
+
+// ===== 調整パラメータ（シミュレータで詰めた値をここに転記）=====
+#define NUM_LEDS         60
+#if defined(ESP32)
+  #define LED_PIN        13            // ESP32: テープ DIN
+  const int BTN_PIN[3] = {25, 26, 27}; // ESP32: 赤・青・緑 ボタン（GPIO→GND）
+#else
+  #define LED_PIN        6             // UNO: テープ DIN
+  const int BTN_PIN[3] = {2, 3, 4};    // UNO: 赤・青・緑 ボタン（ピン→GND）
+#endif
+#define BRIGHTNESS       80
+#define COLORS           3
+
+const float ENEMY_SPEED0    = 10.0;  // 落下速度 [LED/秒]（60個なら6秒で手元）
+const float ENEMY_SPEED_UP  = 0.2;   // 1点ごとに速くなる分
+const float ENEMY_SPEED_MAX = 25.0;  // 速さの上限
+const float BULLET_SPEED    = 45.0;
+const float SPAWN_INTERVAL0 = 1.8;   // 光が出てくる間かく [秒]（最初）
+const float SPAWN_INTERVAL_MIN = 1.8;  // 光が出てくる間かくの下限 [秒]
+const float SPAWN_DECAY     = 0.97;
+const int   ON_SCREEN_MAX0  = 4;     // 同時に画面に出る光の数（最初）
+const int   ON_SCREEN_GROW  = 28;    // この点数ごとに、同時に出る数が1つ増える
+const int   ON_SCREEN_MAXEND= 8;     // 同時に出る光の数（最後）
+const float CROWD_SLOW      = 0.15;  // 光が1つ増えるごとに、落ちる速さをこの割合ずつ下げる
+const float CROWD_MIN       = 0.45;  // 上の割合で下げる時の下限（倍）
+const int   NEAR_ZONE       = 10;    // 手元からこの数以内で、ゆっくりになる
+const float NEAR_SLOW       = 0.20;  // 手元に着く時の速さ（倍）。小さいほど、待ってねらいやすい
+const float FIRE_COOLDOWN   = 0.12;  // 通常の連射制限 [秒]
+const float MISS_COOLDOWN   = 0.70;  // 色をまちがえた時、ボタンがきかない時間 [秒]。音「ボ・ボ・ボ」の長さと同じ
+const int   GROUP_MIN       = 1;     // 最初は1個ずつ落ちる
+const int   GROUP_MAX       = 3;     // 1回に落ちる数の上限
+const int   GROUP_GROW_EVERY= 20;    // この点数ごとに、1回に落ちる数が1つ増える
+const float GROUP_GAP       = 3.0;   // 3個=5cm
+const float ENEMY_MIN_GAP   = 2.0;   // 光どうしの間かく [LED]。これより近づかない
+const float TIME_LIMIT      = 60.0;  // 制限時間 [秒]
+const int   BONUS_ZONE      = 24;    // 銀のゾーン：手元からこの数以内で消すと 2点
+const int   BONUS3_ZONE     = 6;     // 金のゾーン：手元からこの数以内で消すと 3点
+const int   BONUS_POINTS    = 2;     // 銀で当てたときの点
+const int   BONUS3_POINTS   = 3;     // 金で当てたときの点（いちばん手元＝いちばん危ない所）
+const CRGB  BONUS_GLOW      = CRGB(16, 16, 22);   // 銀のゾーンの常時点灯（薄い銀）
+const CRGB  BONUS3_GLOW     = CRGB(45, 32, 0);    // 金のゾーンの常時点灯（薄い金色）
+const CRGB  BONUS_FLASH     = CRGB(150, 150, 190); // 銀で当てたときのフラッシュ（銀のゾーン全体、0.3秒）
+const CRGB  BONUS3_FLASH    = CRGB(255, 170, 0);  // 金で当てたときのフラッシュ（金のゾーン全体、0.3秒）
+const uint8_t TIMEUP_HUE_SPEED = 200;          // 60秒やりとげた時の、虹が流れる速さ
+const int   WARN_ZONE       = 0;     // 手元からこの数以内の光を点滅させる（0＝点滅しない）
+const int   COLOR2_AT       = 0;     // この点数から2色目（青）が出る（0なら最初から）
+const int   COLOR3_AT       = 0;     // この点数から3色目（緑）が出る（0なら最初から）
+
+const CRGB COLOR[COLORS]   = {CRGB::Red, CRGB::Blue, CRGB::Green};
+const bool FLIP = false;
+
+// ===== 音（圧電スピーカー 秋月 PKM13EPYH4000-A0：9番ピン → 素子 → 10番ピン。9番→GND でも鳴る）=====
+// tone() は使わない。tone() は割り込みで音を作るが、FastLED は LED テープへの送信中（約1.8ms）割り込みを止めるので
+// 音がザラつく。タイマー1 のハードウェアに 9番ピンを直接反転させれば、割り込みが止まっても途切れない。
+struct Note { uint16_t hz; uint16_t ms; };           // hz = 0 は休符
+// PROGMEM：音の表はフラッシュに置き、RAM（2KB しかない）を使わない
+const Note SND_FIRE[]   PROGMEM = {{1610,12},{1035,18}};                                            // 発射
+const Note SND_HIT[]    PROGMEM = {{1800,15},{2400,15},{3150,26}};                                 // 命中
+const Note SND_HIT2[]   PROGMEM = {{1760,30},{2349,30},{3136,90}};                                 // 銀（2点）で命中：上がる 3 音（少し豪華、約0.15秒）
+const Note SND_HIT3[]   PROGMEM = {{1760,30},{2093,30},{2637,30},{3136,30},{0,25},{3136,60},{3520,130}}; // 金（3点）で命中：上がる 4 音＋「ピーン」（豪華、約0.34秒）
+const Note SND_MISS[]   PROGMEM = {{300,120},{0,130},{300,120},{0,130},{300,120},{0,80}};        // 色ちがい：低い「ボ・ボ・ボ」3回。合計 700ms ＝ MISS_COOLDOWN と同じ（鳴っている間は操作できない）
+const Note SND_START[]  PROGMEM = {{838,110},{1055,110},{1254,110},{1674,220},{0,70},{1254,110},{1674,500}};  // スタート（約1.2秒）
+const Note SND_TICK[]   PROGMEM = {{2600,15}};                                                     // 残り10秒（1秒ごと）
+const Note SND_TIMEUP[] PROGMEM = {{2110,105},{0,67},{2110,105},{0,67},{2110,665}};                // タイムアップ（完走）
+const Note SND_OVER[]   PROGMEM = {{1187,230},{0,50},{1121,230},{0,50},{1058,230},{0,50},
+                                   {998,110},{1058,110},{998,110},{1058,110},{998,700}};         // ゲームオーバー（約2秒）
+const Note SND_RECORD[] PROGMEM = {{1047,120},{1319,120},{1568,120},{2093,330}};   // 新記録
+const Note SND_LAP2[]   PROGMEM = {{2349,60},{2794,60},{3520,60},{0,30},{3520,160}};   // 2周目に入った瞬間（ピロリン、約0.37秒）
+const Note SND_LAP3[]   PROGMEM = {{2349,50},{2794,50},{3520,50},{4186,50},{0,30},{4186,200}};   // 3周目に入った瞬間（ピロリロリーン、約0.43秒）
+// 記録の集計：結果のバーが 1点伸びるたびにピッ。k 点目の高さ = TALLY_LO + (TALLY_HI-TALLY_LO)×(k-1)/59
+//   バーが伸びるほど高く、圧電がよく鳴る 4kHz に近づいて大きくなる。10点ごとは +200Hz・長め
+const uint16_t TALLY_LO = 1500, TALLY_HI = 3500;
+const uint16_t TALLY_BEEP = 22, TALLY_BEEP10 = 70;   // 1点の音の長さ／10点ごとの音の長さ [ms]
+const uint16_t TALLY_STEP = 60;                      // 1点あたりの間隔 [ms]＝バーが1個伸びる速さ（60点で3.6秒）
+// 60点を超えたら、バーは 2 周目に入って紫で下から塗り直す（LED は 60 個しかないため）
+const uint8_t  LAPS       = 3;                       // 結果のバーは最大3周（180点）まで数える
+const uint16_t LAP2_PAUSE = 450;                     // 周が変わるとき「ピロリン」を鳴らすあいだ待つ [ms]（2周目・3周目とも）
+const CRGB     LAP2_COLOR = CRGB(150, 0, 255);       // 2周目の色（紫）。10点ごとの目盛りは明るい紫
+const CRGB     LAP3_COLOR = CRGB(0, 200, 255);       // 3周目の色（水色）。10点ごとの目盛りは白っぽい水色
+// 優先度：大きいほど強い。鳴っている音より弱い音は割り込まない（連射の「ピッ」が命中音を消さないように）。
+// 残り10秒のカウントは命中より強くする（終盤は命中が毎秒2〜3回あり、弱いとカウントが聞こえなくなる）。
+// 命中と色ちがいは同じ強さ＝後から来たほうが鳴る（「違う色→正しい色」と続けて押したとき、命中音が消えないように）
+enum { P_FIRE = 1, P_HIT = 4, P_MISS = 4, P_TICK = 5, P_FLOW = 9 };
+
+
+// ===== 状態 =====
+const int MAX_OBJ = 20;  // 敵・弾・命中フラッシュの同時最大数（調整値ではない）
+enum State { IDLE, START_ANIM, PLAY, OVER_ANIM, RESULT };
+State state = IDLE;
+CRGB leds[NUM_LEDS];
+struct Obj { float pos; int col; };
+Obj enemy[MAX_OBJ]; int nE = 0;
+Obj bullet[MAX_OBJ]; int nB = 0;
+struct Hit { int pos; float t; uint8_t col; };  // 命中の余韻。控えめな白が HIT_FADE 秒かけて暗くなる（col は予備）
+const float   HIT_FADE  = 0.15;    // 命中の余韻の長さ [秒]
+const uint8_t HIT_WHITE = 100;     // 消した時の白い光の明るさ（0〜255）
+Hit hits[MAX_OBJ]; int nH = 0;
+float bonusFlash = 0;              // 銀・金のゾーンで当てた直後、そのゾーンを光らせる残り時間 [秒]
+uint8_t flashZone = 0;             // 光らせるゾーン（2＝銀、3＝金）
+int score = 0, highScore = 0; bool newRecord = false;
+bool endTimeUp = false;                // 最後のゲームが 60秒やり遂げて終わったか（終わりの塗りつぶしの色を変える）
+int lastCol = -1;   // 直前に出した敵の色（同じ色が続かないようにする。グループをまたいでも有効）
+float timeLeft, spawnTimer, enemySpeed, spawnInterval, cooldown, animT;
+unsigned long lastMs; bool btnPrev[COLORS];
+int lastTickSec = 99;                  // 残り10秒の「ピッ」を 1秒に1回だけ鳴らすため
+int tallyShown = 0; bool recordDone = false;   // 結果画面：バーが何点まで伸びたか／新記録の音を鳴らしたか
+uint8_t lapPlayed = 1;                         // 結果画面：何周目の「ピロリン」まで鳴らしたか（1＝まだ）
+#if defined(ESP32)
+Preferences prefs;
+int  loadHigh()      { return prefs.getInt("hi", 0); }
+void saveHigh(int v) { prefs.putInt("hi", v); }
+#else
+// UNO: EEPROM の先頭に「印(0xA5)」と点数を置く。印がなければ未保存とみなす
+int  loadHigh()      { if (EEPROM.read(0) != 0xA5) return 0; int v; EEPROM.get(1, v); return (v &lt; 0 || v &gt; 9999) ? 0 : v; }
+void saveHigh(int v) { EEPROM.update(0, 0xA5); EEPROM.put(1, v); }
+#endif
+
+int idx(int pos) { pos = constrain(pos, 0, NUM_LEDS - 1); return FLIP ? NUM_LEDS - 1 - pos : pos; }
+void removeAt(Obj *a, int &amp;n, int i) { a[i] = a[n - 1]; n--; }
+
+// ---- 音を鳴らす関数（型の定義より後ろに置く。Arduino が関数の宣言を先頭へ自動で差し込むため）----
+#if defined(ESP32)
+  void toneStart(uint16_t) {}                        // ESP32 版は音なし
+  void toneStop() {}
+#else
+  const uint8_t SPK_PIN  = 9;                        // タイマー1 の OC1A
+  const uint8_t SPK_PIN2 = 10;                       // タイマー1 の OC1B（9番と逆向きに振る）
+  // 圧電を 9番と10番の間につなぐと、9番が 5V のとき10番は 0V、9番が 0V のとき10番は 5V になり、
+  // 圧電には ±5V（振れ幅 10V）がかかる＝音圧が 2倍（ブリッジ駆動）。9番→圧電→GND のままでも従来どおり鳴る。
+  void toneStop() {
+    TCCR1B = 0;                                      // タイマー停止
+    TCCR1A = 0;                                      // 9番・10番をタイマーから切り離す
+    digitalWrite(SPK_PIN, LOW); digitalWrite(SPK_PIN2, LOW);   // 両方 0V＝圧電に電圧をかけっぱなしにしない
+  }
+  void toneStart(uint16_t hz) {
+    if (hz == 0) { toneStop(); return; }
+    const uint16_t div[5] = {1, 8, 64, 256, 1024};
+    const uint8_t  cs[5]  = {_BV(CS10), _BV(CS11), _BV(CS11) | _BV(CS10), _BV(CS12), _BV(CS12) | _BV(CS10)};
+    for (uint8_t i = 0; i &lt; 5; i++) {
+      uint32_t top = F_CPU / (2UL * div[i] * hz);    // 半周期のカウント数
+      if (top &gt;= 1 &amp;&amp; top &lt;= 65536) {
+        TCCR1B = 0;                                  // いったん止める
+        // 先に TCCR1A を書いて Normal モードにする（WGM11:10=0）。Arduino は起動時にタイマー1 を PWM モードに
+        // しており、PWM モードのままだと OCR1A/B への書き込みが「予約」になって効かず、最初の1音だけ
+        // 周波数ゼロ（800万Hz）で振られて圧電がほぼショートになるおそれがある
+        // 出だしを「9番=0V・10番=5V」にそろえる準備：A は一致でクリア、B は一致でセット
+        TCCR1A = _BV(COM1A1) | _BV(COM1B1) | _BV(COM1B0);
+        TCNT1 = 0;                                   // 0 から数える
+        OCR1A = (uint16_t)(top - 1);                 // 上限（CTC）＝ここで 9番が反転
+        OCR1B = (uint16_t)(top - 1);                 // 同じ瞬間に 10番も反転
+        TCCR1C = _BV(FOC1A) | _BV(FOC1B);            // 強制一致 → 9番=0V・10番=5V
+        TCCR1A = _BV(COM1A0) | _BV(COM1B0);          // 以後は両方「一致で反転」＝ずっと逆向きのまま
+        TCCR1B = _BV(WGM12) | cs[i];                 // CTC モードで開始
+        return;
+      }
+    }
+    toneStop();
+  }
+#endif
+
+const Note* sndSeq = nullptr; uint8_t sndLen = 0, sndIdx = 0, sndPrio = 0;
+bool sndBusy = false; unsigned long sndUntil = 0;
+void sndStop() { toneStop(); sndSeq = nullptr; sndBusy = false; sndPrio = 0; }
+void soundUpdate() {                                 // loop の先頭で毎回呼ぶ。待たずに次の音へ進める
+  if (!sndBusy || (long)(millis() - sndUntil) &lt; 0) return;
+  if (sndSeq == nullptr || sndIdx &gt;= sndLen) { sndStop(); return; }
+  toneStart(pgm_read_word(&amp;sndSeq[sndIdx].hz));
+  sndUntil = millis() + pgm_read_word(&amp;sndSeq[sndIdx].ms);
+  sndIdx++;
+}
+void playSeq(const Note* seq, uint8_t len, uint8_t prio) {
+  if (sndBusy &amp;&amp; prio &lt; sndPrio) return;             // もっと大事な音が鳴っている
+  sndSeq = seq; sndLen = len; sndIdx = 0; sndPrio = prio; sndBusy = true; sndUntil = millis();
+  soundUpdate();
+}
+void playBeep(uint16_t hz, uint16_t ms, uint8_t prio) {   // 1音だけ鳴らす（集計用）
+  if (sndBusy &amp;&amp; prio &lt; sndPrio) return;
+  sndSeq = nullptr; sndPrio = prio; sndBusy = true;
+  toneStart(hz); sndUntil = millis() + ms;
+}
+#define SOUND(a, prio) playSeq(a, sizeof(a) / sizeof(Note), prio)
+
+void startGame() {
+  nE = nB = nH = 0; score = 0; cooldown = 0; newRecord = false; lastCol = -1; bonusFlash = 0; flashZone = 0;
+  enemySpeed = ENEMY_SPEED0; spawnInterval = SPAWN_INTERVAL0; spawnTimer = 0.8;
+  timeLeft = TIME_LIMIT; animT = 0; state = START_ANIM; lastTickSec = 99;
+  SOUND(SND_START, P_FLOW);
+}
+void endGame(bool timeUp) {                  // timeUp: 60秒を生き延びた（完走）／false: 敵が手元に着いた
+  if (score &gt; highScore) { highScore = score; newRecord = true; saveHigh(highScore); }
+  animT = 0; state = OVER_ANIM; endTimeUp = timeUp;
+  if (timeUp) SOUND(SND_TIMEUP, P_FLOW); else SOUND(SND_OVER, P_FLOW);
+  Serial.print("GAME OVER score="); Serial.print(score); Serial.print(" high="); Serial.println(highScore);
+}
+
+void setup() {
+  Serial.begin(115200);
+  FastLED.addLeds&lt;WS2812B, LED_PIN, GRB&gt;(leds, NUM_LEDS);
+  FastLED.setBrightness(BRIGHTNESS);
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, 400);   // テープ全体で 400mA まで（UNO の USB ヒューズ 500mA を超えないように）。
+                                                    // 超えそうなときだけ自動で暗くなる。実際に効くのは結果画面の高得点（60個点灯）のときだけ（終わりの赤・虹の塗りつぶしは上限より下）
+  for (int c = 0; c &lt; COLORS; c++) { pinMode(BTN_PIN[c], INPUT_PULLUP); btnPrev[c] = false; }
+#if !defined(ESP32)
+  pinMode(SPK_PIN, OUTPUT);  digitalWrite(SPK_PIN, LOW);
+  pinMode(SPK_PIN2, OUTPUT); digitalWrite(SPK_PIN2, LOW);   // 圧電のもう片側（ブリッジ駆動）
+  toneStop();                                       // タイマー1 を止めて Normal モードに（Arduino が起動時に PWM にしているため）
+#endif
+#if defined(ESP32)
+  prefs.begin("ledgame", false);
+#endif
+  highScore = loadHigh();
+  lastMs = millis();
+}
+
+void loop() {
+  unsigned long now = millis();
+  float dt = min(0.05f, (now - lastMs) / 1000.0f); lastMs = now;
+  cooldown -= dt; animT += dt;
+  soundUpdate();
+
+  // --- 入力 ---
+  for (int c = 0; c &lt; COLORS; c++) {
+    bool down = digitalRead(BTN_PIN[c]) == LOW;
+    bool pressed = down &amp;&amp; !btnPrev[c]; btnPrev[c] = down;
+    if (!pressed) continue;
+    // 集計が終わるまでは次を始めない（連打で飛ばさない）。新記録ならファンファーレが鳴り終わるまで待つ
+    if (state == RESULT &amp;&amp; (!recordDone || (newRecord &amp;&amp; sndBusy))) continue;
+    if (state == IDLE || state == RESULT) { startGame(); break; }
+    if (state == PLAY &amp;&amp; cooldown &lt;= 0 &amp;&amp; nB &lt; MAX_OBJ) {
+      bullet[nB++] = {0, c}; cooldown = FIRE_COOLDOWN;
+      SOUND(SND_FIRE, P_FIRE);
+    }
+  }
+
+  // --- 更新 ---
+  if (state == START_ANIM &amp;&amp; animT &gt; 1.2) { state = PLAY; animT = 0; }
+  if (state == OVER_ANIM &amp;&amp; animT &gt; 2.2) { state = RESULT; animT = 0; tallyShown = 0; recordDone = false; lapPlayed = 1; }
+  if (state == PLAY) {
+    timeLeft -= dt;
+    if (timeLeft &lt; 10 &amp;&amp; (int)timeLeft != lastTickSec) { lastTickSec = (int)timeLeft; SOUND(SND_TICK, P_TICK); }
+    enemySpeed = min(ENEMY_SPEED_MAX, ENEMY_SPEED0 + ENEMY_SPEED_UP * score);
+    spawnTimer -= dt;
+    if (spawnTimer &lt;= 0) {
+      // 同時に出せる数は点が伸びるほど増える（序盤 3体でゆったり → 終盤 6体で休みなし）
+      int onMax = min(ON_SCREEN_MAXEND, ON_SCREEN_MAX0 + score / ON_SCREEN_GROW);
+      if (nE &gt;= onMax) {
+        spawnTimer = 0.15;                                 // 混んでいる間は湧かせず、少し待って様子を見る
+      } else {
+        int n = min(GROUP_MAX, GROUP_MIN + score / GROUP_GROW_EVERY), prev = lastCol;
+        int nCol = (score &gt;= COLOR3_AT) ? 3 : (score &gt;= COLOR2_AT) ? 2 : 1;   // 出てくる色の数（赤→赤青→赤青緑）
+        for (int k = 0; k &lt; n &amp;&amp; nE &lt; MAX_OBJ; k++) {
+          int c; do { c = random(nCol); } while (nCol &gt; 1 &amp;&amp; c == prev);
+          enemy[nE++] = {NUM_LEDS - 1.0f + k * GROUP_GAP, c}; prev = c;
+        }
+        lastCol = prev;
+        spawnInterval = max(SPAWN_INTERVAL_MIN, spawnInterval * SPAWN_DECAY);
+        spawnTimer = spawnInterval;
+      }
+    }
+    // 落下：混雑ブレーキ（敵が多いほど遅く）× 接近ブレーキ（手元に近いほど遅く）
+    float crowd = max(CROWD_MIN, 1.0f - CROWD_SLOW * max(0, nE - 1));
+    for (int i = 0; i &lt; nE; i++) {
+      float nearF = (enemy[i].pos &gt;= NEAR_ZONE) ? 1.0f
+                  : NEAR_SLOW + (1.0f - NEAR_SLOW) * (enemy[i].pos / (float)NEAR_ZONE);
+      enemy[i].pos -= enemySpeed * crowd * nearF * dt;
+    }
+    // 車間距離：下から順に並べ、前（下）の光と ENEMY_MIN_GAP より近い光は、前の光の後ろに並ばせる（重なって色が混ざらない）
+    for (int i = 1; i &lt; nE; i++) { Obj t = enemy[i]; int j = i - 1; while (j &gt;= 0 &amp;&amp; enemy[j].pos &gt; t.pos) { enemy[j + 1] = enemy[j]; j--; } enemy[j + 1] = t; }
+    for (int i = 1; i &lt; nE; i++) if (enemy[i].pos &lt; enemy[i - 1].pos + ENEMY_MIN_GAP) enemy[i].pos = enemy[i - 1].pos + ENEMY_MIN_GAP;
+    for (int i = 0; i &lt; nB; i++) bullet[i].pos += BULLET_SPEED * dt;
+    for (int b = nB - 1; b &gt;= 0; b--) {
+      int hit = -1; float best = 1e9;
+      for (int e = 0; e &lt; nE; e++)
+        if (bullet[b].pos &gt;= enemy[e].pos - 0.5 &amp;&amp; enemy[e].pos &lt; best) { best = enemy[e].pos; hit = e; }
+      if (hit &gt;= 0) {
+        if (enemy[hit].col == bullet[b].col) {
+          int p = (int)enemy[hit].pos;
+          if (nH &lt; MAX_OBJ) hits[nH++] = {p, HIT_FADE, (uint8_t)enemy[hit].col};   // 余韻：控えめな白が 2 個、ふっと消える
+          removeAt(enemy, nE, hit);
+          if (p &lt; BONUS3_ZONE)     { score += BONUS3_POINTS; bonusFlash = 0.3f; flashZone = 3; SOUND(SND_HIT3, P_HIT); }   // 金（3点）
+          else if (p &lt; BONUS_ZONE) { score += BONUS_POINTS;  bonusFlash = 0.3f; flashZone = 2; SOUND(SND_HIT2, P_HIT); }   // 銀（2点）
+          else                     { score += 1; SOUND(SND_HIT, P_HIT); }
+          // 速度はスコアから毎フレーム計算する。ここでは足さない
+        } else { cooldown = MISS_COOLDOWN; SOUND(SND_MISS, P_MISS); }   // ミス：弾は吸われ、「ベボッ・ボッ・ボッ」が鳴り終わるまでボタンが効かない
+        removeAt(bullet, nB, b);
+      } else if (bullet[b].pos &gt;= NUM_LEDS) removeAt(bullet, nB, b);
+    }
+    for (int e = 0; e &lt; nE; e++) if (enemy[e].pos &lt;= 0) { endGame(false); break; }
+    if (state == PLAY &amp;&amp; timeLeft &lt;= 0) endGame(true);
+  }
+
+  if (state == RESULT) {
+    int   full = min(score, LAPS * NUM_LEDS);             // 3周（180点）まで数える
+    float ms   = animT * 1000.0f;
+    int   shown = (int)(ms / TALLY_STEP);                   // 待ちなしで数えた点数
+    for (int lap = 2; lap &lt;= LAPS; lap++) {                 // 周が変わるたび（61点目・121点目の前）に「ピロリン」を鳴らして少し待つ
+      int at = (lap - 1) * NUM_LEDS;                        // この周が始まる点（60、120）
+      if (full &gt; at &amp;&amp; shown &gt; at) {
+        if (lapPlayed &lt; lap) { lapPlayed = lap; if (lap == 2) SOUND(SND_LAP2, P_FLOW); else SOUND(SND_LAP3, P_FLOW); }
+        shown = max(at, (int)((ms - (lap - 1) * LAP2_PAUSE) / TALLY_STEP));
+      }
+    }
+    shown = min(full, shown);
+    if (shown &gt; tallyShown) {                            // バーが1個伸びた
+      tallyShown = shown;
+      bool ten = (tallyShown % 10 == 0);
+      uint32_t hz = TALLY_LO + (uint32_t)(TALLY_HI - TALLY_LO) * (tallyShown - 1) / 59 + (ten ? 200 : 0);
+      if (hz &gt; 4000) hz = 4000;                          // 2周目はさらに高く（圧電がいちばんよく鳴る 4kHz まで）
+      playBeep((uint16_t)hz, ten ? TALLY_BEEP10 : TALLY_BEEP, P_FLOW);
+    }
+    int   crossed = (full &gt; 0) ? (full - 1) / NUM_LEDS : 0;   // またいだ周の数（61〜120点で1、121〜で2）
+    float doneAt = (full + 3) * (float)TALLY_STEP + crossed * (float)LAP2_PAUSE;
+    if (!recordDone &amp;&amp; tallyShown &gt;= full &amp;&amp; ms &gt; doneAt) {   // 伸びきって少し間をおく
+      recordDone = true;
+      if (newRecord) SOUND(SND_RECORD, P_FLOW);
+    }
+  }
+
+  // --- 描画 ---
+  fadeToBlackBy(leds, NUM_LEDS, 90);
+  bool blink = (now / 120) % 2 == 0;
+  switch (state) {
+    case IDLE: {  // 待機：水色とオレンジの2色ウェーブが上へ流れる（波長 20個、約2秒で1波長進む）＋ハイスコアの目盛り（白）
+      for (int p = 0; p &lt; NUM_LEDS; p++) {
+        uint8_t a = sin8((uint8_t)(p * 13) - (uint8_t)(now / 8));   // 13 ≒ 256/20
+        CRGB c = blend(CRGB(0, 200, 255), CRGB(255, 90, 0), a);
+        c.nscale8(100);   // 待機中は 40% の明るさ（60個全点灯で約0.25A。UNO の USB ヒューズ 500mA を超えないように）
+        leds[idx(p)] = c;
+      }
+      for (int p = 9; p &lt; min(highScore, NUM_LEDS); p += 10) leds[idx(p)] = CRGB(120, 120, 120);
+      for (int p = 9; p &lt; min(highScore - NUM_LEDS, NUM_LEDS); p += 10) leds[idx(p)] = CRGB(90, 0, 150);   // 60点を超えた記録は2周目を紫で
+      for (int p = 9; p &lt; min(highScore - 2 * NUM_LEDS, NUM_LEDS); p += 10) leds[idx(p)] = CRGB(0, 90, 110);   // 120点を超えた記録は3周目を水色で
+      break; }
+    case START_ANIM: {  // 白い光が下から上へ走る
+      int head = (int)(animT / 1.0 * NUM_LEDS);
+      for (int p = 0; p &lt; NUM_LEDS; p++) if (p &lt;= head &amp;&amp; p &gt; head - 6) leds[idx(p)] = CRGB::White;
+      break; }
+    case PLAY: {
+      for (int p = 0; p &lt; BONUS_ZONE; p++) leds[idx(p)] = (p &lt; BONUS3_ZONE) ? BONUS3_GLOW : BONUS_GLOW;   // 銀と金のゾーンは常に薄く光る（どこで当てれば何点か見える）
+      if (bonusFlash &gt; 0) {                                                // 当てた直後は、そのゾーン全体が光る
+        bonusFlash -= dt;
+        if (flashZone == 3) for (int p = 0; p &lt; BONUS3_ZONE; p++) leds[idx(p)] = BONUS3_FLASH;
+        else                for (int p = BONUS3_ZONE; p &lt; BONUS_ZONE; p++) leds[idx(p)] = BONUS_FLASH;
+      }
+      if (timeLeft &lt; 10 &amp;&amp; blink) leds[idx(0)] = CRGB(120, 120, 120);  // 残り10秒で手元が点滅
+      for (int i = 0; i &lt; nB; i++) leds[idx((int)bullet[i].pos)] = COLOR[bullet[i].col];   // 弾を先に描き、光をその上に描く（違う色の弾が光に重なる最後の 1 コマで、光の色が変わって見えないように）。弾はボタンと同じ純色（白を足すと実機で白く見える）
+      for (int i = 0; i &lt; nE; i++) {
+        int p = (int)enemy[i].pos; if (p &gt;= NUM_LEDS) continue;
+        if (p &lt; WARN_ZONE &amp;&amp; !blink) continue;               // 手元接近で点滅（WARN_ZONE=0 の今は働かない）
+        leds[idx(p)] = COLOR[enemy[i].col]; if (p + 1 &lt; NUM_LEDS) leds[idx(p + 1)] = COLOR[enemy[i].col];
+      }
+      for (int i = nH - 1; i &gt;= 0; i--) {   // 命中の余韻：控えめな白の 2 個が HIT_FADE 秒でふっと暗くなる
+        hits[i].t -= dt; if (hits[i].t &lt;= 0) { hits[i] = hits[--nH]; continue; }
+        uint8_t w = (uint8_t)(HIT_WHITE * hits[i].t / HIT_FADE); CRGB c(w, w, w);   // 控えめな白からだんだん暗く
+        leds[idx(hits[i].pos)] = c; if (hits[i].pos + 1 &lt; NUM_LEDS) leds[idx(hits[i].pos + 1)] = c;
+      }
+      break; }
+    case OVER_ANIM: {  // 上から下へ塗りつぶし → 消える。60秒やり遂げたら虹色（テープ 1 本で虹 1 周、流れる）、手元に着かれたら赤。虹は赤とほぼ同じ電流
+      if (animT &lt; 1.2) {
+        int fill = (int)(animT / 1.0 * NUM_LEDS);
+        for (int p = NUM_LEDS - 1; p &gt;= NUM_LEDS - fill; p--)
+          leds[idx(p)] = endTimeUp ? CRGB(CHSV((uint8_t)(p * 255 / NUM_LEDS + (int)(animT * TIMEUP_HUE_SPEED)), 255, 255)) : CRGB(CRGB::Red);
+      }
+      break; }
+    case RESULT: {  // スコアバーが 1点ずつ伸びる。1周目はオレンジ（10点ごとに白）、61点からは2周目を紫、121点からは3周目を水色で塗り直す
+      int lap1 = min(tallyShown, NUM_LEDS);
+      int lap2 = min(max(0, tallyShown - NUM_LEDS), NUM_LEDS);
+      int lap3 = min(max(0, tallyShown - 2 * NUM_LEDS), NUM_LEDS);
+      for (int p = 0; p &lt; lap1; p++) leds[idx(p)] = (p % 10 == 9) ? CRGB::White : CRGB::Orange;
+      for (int p = 0; p &lt; lap2; p++) leds[idx(p)] = (p % 10 == 9) ? CRGB(255, 150, 255) : LAP2_COLOR;
+      for (int p = 0; p &lt; lap3; p++) leds[idx(p)] = (p % 10 == 9) ? CRGB(180, 255, 255) : LAP3_COLOR;   // 3周目は水色
+      if (newRecord &amp;&amp; recordDone &amp;&amp; !blink) for (int p = 9; p &lt; lap1; p += 10) leds[idx(p)] = CRGB::Black;   // 新記録なら目盛りが点滅
+      break; }
+  }
+  FastLED.show();
+}
+</pre>
+<h3>入れ方</h3><ol><li>パソコンに <a href="https://www.arduino.cc/en/software" rel="noopener">Arduino IDE</a> を入れる（無料）</li><li>「ファイル」→「New Sketch（新しいスケッチ）」を開き、はじめから書いてある文字を全部消して、貼りつける</li><li>ライブラリの画面で「FastLED」をさがして入れる</li><li>マイコンをUSBケーブルでつなぎ、ボードは「Arduino UNO」、ポートは、つないだ時に出てくる番号を選ぶ</li><li>矢印の書きこみボタンを押す。「書き込みが完了しました」と出たら成功</li></ol>
+<p class="usui">ポートの番号が出てこない時は、ケーブルを確かめてください。充電だけの物では書きこめません。</p></div></section>
+<section id="insatu"><div class="w"><h2>3Dプリントのデータ</h2><p>プレートは、印刷する向きと数をそろえた物です。パーツは1個ずつの物です。好きな方を使ってください。</p>
+<div class="r"><a class="b" href="stl/led_shooting_stl.zip" download>全部まとめてダウンロード</a></div>
+<div class="hyo"><table><thead><tr><th>プレート</th><th>印刷する回数</th><th>データ</th></tr></thead><tbody>
+<tr><td>箱の本体</td><td>1回</td><td><a href="stl/plate1_body.stl" download="プレート1_本体.stl">プレート1</a></td></tr>
+<tr><td>フタ</td><td>1回</td><td><a href="stl/plate2_lid.stl" download="プレート2_フタ.stl">プレート2</a></td></tr>
+<tr><td>ボタンガイド 3つ</td><td>1回</td><td><a href="stl/plate3_guide_x3.stl" download="プレート3_ボタンガイド3つ.stl">プレート3</a></td></tr>
+<tr><td>ボタン 1つ</td><td>3回（赤・青・緑）</td><td><a href="stl/plate4_button.stl" download="プレート4_ボタン.stl">プレート4</a></td></tr></tbody></table></div>
+<h3>パーツを1個ずつ</h3><p><a href="stl/body.stl" download="本体.stl">本体</a> ／ <a href="stl/lid.stl" download="フタ.stl">フタ</a> ／ <a href="stl/guide.stl" download="ボタンガイド.stl">ボタンガイド</a>（3つ） ／ <a href="stl/button.stl" download="ボタン.stl">ボタン</a>（3つ）</p>
+<p class="usui">いちばん大きい本体は、18cm×12.5cm。22cm角の台にのる大きさです。ボタンはサポート材ありで印刷します。本体は ELEGOO の UNO R3 に合わせてありますが、寸法は写真から測った物です。ほかの互換品では、USBの穴が少しずれるかもしれません。</p></div></section>
+<section id="simu"><div class="w"><h2>シミュレーター</h2><p>作る前に、画面の中で遊べます。光の速さや時間を変えて、ちょうどいいむずかしさを見つけたら、その数字をプログラムに写してください。</p><div class="r"><a class="b" href="simulator.html">シミュレーターを開く</a></div><p class="usui">スマホは画面のボタン、パソコンは J・K・L のキーで遊べます。</p></div></section>
+<section id="haisen"><div class="w"><h2>配線の表</h2><p>USBを抜いたまま、9本をつなぎます。つないだら、もう一度この表と見くらべてください。</p>
+<div class="hyo"><table><thead><tr><th>線</th><th>マイコンの穴</th></tr></thead><tbody><tr><td><b style="background:#d3302f"></b>テープ 赤</td><td class="a">5V</td></tr><tr><td><b style="background:#1f9a3c"></b>テープ 緑</td><td class="a">6</td></tr><tr><td><b style="background:#fff"></b>テープ 白</td><td class="a">GND</td></tr><tr><td><b style="background:#d3302f"></b>赤ボタン</td><td class="a">2</td></tr><tr><td><b style="background:#2457c5"></b>青ボタン</td><td class="a">3</td></tr><tr><td><b style="background:#1f9a3c"></b>緑ボタン</td><td class="a">4</td></tr><tr><td><b style="background:#111"></b>ボタンのまとめ 黒</td><td class="a">GND（13のとなり）</td></tr><tr><td><b style="background:#f0c020"></b>スピーカー 黄</td><td class="a">9</td></tr><tr><td><b style="background:#f08020"></b>スピーカー 橙</td><td class="a">10</td></tr></tbody></table></div>
+<p class="usui">スピーカーの2本は、どちら向きでもかまいません。</p></div></section>
+<section id="kau"><div class="w"><h2>買う物</h2><p>リンクは動画を作った時の物です。なくなっているかもしれません。その時は、名前や型番でさがしてください。</p>
+<ul><li>Arduino UNO R3（互換品でもOK）1つ … <a href="https://www.amazon.co.jp/dp/B06Y5TBNQX" rel="noopener">Amazon（ELEGOO）</a> ／ <a href="https://akizukidenshi.com/catalog/g/g107385/" rel="noopener">秋月電子（本家）</a></li>
+<li>LEDテープ WS2812B 1m・60個・5V 1本（12Vの物は使えません） … <a href="https://www.amazon.co.jp/dp/B08THFP6K7" rel="noopener">Amazon（BTF-LIGHTING）</a></li>
+<li>タクトスイッチ 12mm角 3つ … <a href="https://akizukidenshi.com/catalog/g/g102561/" rel="noopener">秋月電子（10個セット）</a></li>
+<li>圧電スピーカー PKM13EPYH4000-A0 1つ … <a href="https://akizukidenshi.com/catalog/g/g104118/" rel="noopener">秋月電子</a></li>
+<li>ジャンパー線 オス-オス 30cm 10本 … <a href="https://www.sengoku.co.jp/mod/sgk_cart/detail.php?code=EEHD-4X3V" rel="noopener">千石電商</a></li>
+<li>モバイルバッテリー（タイプAの口があって、5V 2A出せる物）とUSBケーブル（タイプA－タイプB）</li>
+<li>はんだ、絶縁テープ、両面テープ、結束バンド（10cm）は、100円ショップの物でも大丈夫</li></ul></div></section>
+<section id="komatta"><div class="w"><h2>動かない時</h2><ul><li><strong>光らない</strong>：テープの入り口の向きと、6番・GND の線を確かめる</li><li><strong>ボタンがきかない</strong>：スイッチの、ななめの足（AとD）を使っているか確かめる</li><li><strong>押しっぱなしになる</strong>：はんだが、ほかの足にさわっていないか確かめる</li><li><strong>色がちがう</strong>：プログラムの「GRB」を「RGB」に書きかえて、もう一度書きこむ</li></ul>
+<div class="chu"><p><strong>安全のために</strong></p><ul><li>はんだごては300度をこえます。子どもが作る時は、必ず大人といっしょに</li><li>線をつなぐ時は、USBを抜く</li><li>LEDは60個まで。長くすると、電気が足りなくなります</li></ul></div></div></section>
+</main><footer><div class="w">作った人：鮭寺の奴（YouTube）。作ったら、動画のコメントで教えてください。</div></footer>
+<script>
+const $=i=>document.getElementById(i),P=$("puroguramu"),K=$("kekka");
+$("kopi").onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(P.textContent);ok=true}catch(e){const r=document.createRange();r.selectNodeContents(P);const s=getSelection();s.removeAllRanges();s.addRange(r);try{ok=document.execCommand("copy")}catch(e){}if(ok)s.removeAllRanges()}
+K.textContent=ok?"コピーしました。Arduino IDE に貼りつけてください。":"コピーできませんでした。プログラムを選んであるので、そのままコピーするか、「ファイルでダウンロード」を使ってください。"};
+// 見出しの光の帯：右から光が来て、同じ色の弾が当たって消える
+(()=>{const c=$("obi"),x=c.getContext("2d"),I=["#ff4b45","#4b86ff","#35d864"],N=60;let W,H;const oo=()=>{const d=Math.min(2,devicePixelRatio||1);W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)};
+const kaku=t=>{x.clearRect(0,0,W,H);const s=W/N,r=Math.min(s*.34,5),iro=Array(N).fill("#202734");for(let i=0;i<3;i++){const u=(t/3.2+i/3)%1,k=(Math.floor(t/3.2+i/3)+i)%3,te=59-u*70,tama=(u-.45)*170;if(u<.45||tama<te){if(te>=0)iro[Math.round(te)]=I[k];if(u>=.45&&tama>=0&&tama<N)iro[Math.round(tama)]=I[k]}else{const a=(tama-te)/20;if(a<1){const p=Math.round(59-.626*70);iro[p]=iro[p+1]=a<.5?"#c9ced8":"#5b6370"}}}
+for(let i=0;i<N;i++){x.fillStyle=iro[i];x.shadowColor=iro[i];x.shadowBlur=iro[i]=="#202734"?0:10;x.beginPath();x.arc((i+.5)*s,H/2,r,0,7);x.fill()}};
+oo();addEventListener("resize",()=>{oo();kaku(1)});if(matchMedia("(prefers-reduced-motion:reduce)").matches)kaku(1);else{const l=t=>{kaku(t/1000);requestAnimationFrame(l)};requestAnimationFrame(l)}})();
+</script></body></html>

@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEDシューティング シミュレータ</title>
+<style>
+  :root{
+    --bg:#0b0d11; --panel:#14171e; --panel2:#1b1f28; --ink:#dfe4ec; --dim:#7e8798; --line:#282e3a;
+    --red:#e2463a; --blue:#3a7bea; --green:#33b45d; --amber:#e0952f; --cyan:#3ec8dd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--ink);
+       font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif; line-height:1.6;}
+  .wrap{max-width:1180px; margin:0 auto; padding:16px; display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap;}
+  h1{font-size:17px; margin:0 0 2px; font-weight:600}
+  .sub{font-size:12px; color:var(--dim); margin:0 0 12px}
+  .col-l{flex:0 0 300px; display:flex; flex-direction:column; gap:12px}
+  .col-r{flex:1 1 440px; min-width:320px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px}
+  .card h2{font-size:13px; margin:0 0 8px; font-weight:600; color:var(--ink)}
+
+  /* ---- テープ ---- */
+  .stage{display:flex; gap:12px; align-items:stretch}
+  #strip{background:#05060a; border:1px solid var(--line); border-radius:8px; display:block}
+  .side{flex:1; display:flex; flex-direction:column; justify-content:space-between; font-size:11px; color:var(--dim)}
+  .big{font-size:26px; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums; line-height:1.1}
+  .lbl{font-size:10.5px; letter-spacing:.08em; color:var(--dim)}
+  #msg{font-size:12.5px; color:var(--amber); min-height:1.6em}
+
+  /* ---- ボタン ---- */
+  .pads{display:flex; gap:8px; margin-top:10px}
+  .pad{flex:1; border:0; border-radius:8px; padding:12px 0; font:inherit; font-weight:700; color:#fff; cursor:pointer; font-size:15px}
+  .pad.r{background:var(--red)} .pad.b{background:var(--blue)} .pad.g{background:var(--green)}
+  .pad:active{filter:brightness(1.4)}
+  .pad small{display:block; font-weight:400; font-size:10px; opacity:.8}
+
+  button.act{background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:7px;
+             padding:7px 12px; font:inherit; font-size:12.5px; cursor:pointer}
+  button.act:hover{border-color:var(--amber)}
+  button.act.pri{background:var(--amber); color:#12151b; border-color:var(--amber); font-weight:600}
+
+  /* ---- タブ ---- */
+  .tabs{display:flex; gap:4px; margin-bottom:10px; flex-wrap:wrap}
+  .tab{padding:6px 12px; border:1px solid var(--line); background:var(--panel2); color:var(--dim);
+       border-radius:7px 7px 0 0; cursor:pointer; font:inherit; font-size:12.5px}
+  .tab.on{background:var(--panel); color:var(--ink); border-bottom-color:var(--panel); font-weight:600}
+
+  /* ---- スライダー ---- */
+  .grp{margin:0 0 6px; font-size:11px; color:var(--amber); letter-spacing:.06em; border-bottom:1px solid var(--line); padding-bottom:3px}
+  .row{display:grid; grid-template-columns:1fr 104px 58px; gap:8px; align-items:center; padding:2px 0; font-size:12.5px}
+  .row label{color:var(--ink)}
+  .row .hint{display:block; font-size:10.5px; color:var(--dim); line-height:1.35}
+  .row input[type=range]{width:100%; accent-color:var(--amber)}
+  .row output{text-align:right; font-variant-numeric:tabular-nums; color:var(--amber); font-size:12px}
+  .row input[type=checkbox]{width:16px; height:16px; accent-color:var(--amber)}
+
+  table{width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums}
+  th,td{border:1px solid var(--line); padding:4px 7px; text-align:right}
+  th{background:var(--panel2); color:var(--dim); font-weight:600; text-align:center}
+  td.l,th.l{text-align:left}
+  .ok{color:var(--green)} .warn{color:var(--amber)} .ng{color:var(--red)}
+  pre{background:#05060a; border:1px solid var(--line); border-radius:8px; padding:10px; overflow:auto;
+      font-size:11.5px; line-height:1.5; max-height:340px; margin:8px 0 0}
+  .note{font-size:11.5px; color:var(--dim); margin-top:8px}
+  .bar{height:8px; background:var(--panel2); border-radius:4px; overflow:hidden; margin-top:3px}
+  .bar i{display:block; height:100%; background:var(--amber)}
+  @media (max-width:760px){ .col-l{flex:1 1 100%} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= 左：プレイ ================= -->
+  <div class="col-l">
+    <div class="card">
+      <p class="sub" style="margin:0 0 6px"><a href="./" style="color:#8fb8ff;font-size:14px;display:inline-block;padding:8px 0">← 作り方のページへもどる</a></p><h1>LEDシューティング</h1>
+      <p class="sub">実機（Arduino UNO＋60LED）と同じロジック。60秒で何点取れるか</p>
+
+      <div class="stage">
+        <canvas id="strip" width="46" height="560"></canvas>
+        <div class="side">
+          <div>
+            <div class="lbl">スコア</div><div class="big" id="v1">0</div>
+            <div class="lbl" style="margin-top:10px">のこり秒</div><div class="big" id="v2">60</div>
+            <div class="lbl" style="margin-top:10px">撃墜</div><div class="big" id="v3">0</div>
+          </div>
+          <div>
+            <div class="lbl">最高記録</div><div class="big" id="vhi" style="font-size:18px">—</div>
+            <div id="msg"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pads">
+        <button class="pad r" data-c="0">赤<small>J</small></button>
+        <button class="pad b" data-c="1">青<small>K</small></button>
+        <button class="pad g" data-c="2">緑<small>L</small></button>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:8px">
+        <button class="act pri" id="start" style="flex:1">スタート（Space）</button>
+        <button class="act" id="snd">音：オン</button>
+        <button class="act" id="reset">記録を消す</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>いまの難易度</h2>
+      <div id="live"></div>
+    </div>
+  </div>
+
+  <!-- ================= 右：パネル ================= -->
+  <div class="col-r">
+    <div class="tabs">
+      <button class="tab on" data-t="tune">調整</button>
+      <button class="tab" data-t="curve">難易度表</button>
+      <button class="tab" data-t="auto">オート試行</button>
+      <button class="tab" data-t="log">記録</button>
+      <button class="tab" data-t="out">.ino へ出力</button>
+    </div>
+
+    <div class="card" id="p-tune"></div>
+
+    <div class="card" id="p-curve" hidden>
+      <h2>点数が伸びるとどう変わるか</h2>
+      <div id="curve"></div>
+      <p class="note">
+        1体を落とすのに <b>反応時間 ＋ 弾の飛行時間</b> がかかる。その点数のときの速さで、
+        画面いっぱいの敵を手元に着く前にさばききれるかを判定している。
+        <span class="ng">赤</span>が出る設定は、上手い子でも物理的に無理。
+      </p>
+    </div>
+
+    <div class="card" id="p-auto" hidden>
+      <h2>オート試行 — 人間の代わりにコンピュータが遊ぶ</h2>
+      <p class="note" style="margin:0 0 10px">
+        「反応時間 0.45 秒の子が 50 回遊んだら、平均何秒で終わって、何点取るか」を一瞬で出す。
+        たくさんの人に遊んでもらう前に、<b>回転率</b>と終盤の忙しさが読める。
+      </p>
+      <div id="autoCtl"></div>
+      <div style="display:flex; gap:8px; margin:10px 0">
+        <button class="act pri" id="runAuto">50回ためす</button>
+        <button class="act" id="runAuto3">3人ぶん比べる（速い子・ふつう・遅い子）</button>
+      </div>
+      <div id="autoOut"></div>
+    </div>
+
+    <div class="card" id="p-log" hidden>
+      <h2>プレイ記録</h2>
+      <div id="logOut"></div>
+    </div>
+
+    <div class="card" id="p-out" hidden>
+      <h2>.ino に貼る定数</h2>
+      <button class="act" id="copy">コピー</button>
+      <pre id="code"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// =====================================================================
+//  パラメータ（.ino の定数と同じ名前・同じ意味）
+// =====================================================================
+const DEFS = [
+  ['N', 60,   30,  120, 1,  '共通', 'LEDの数', 'テープ1本=60'],
+  ['BULLET_SPEED', 45,   20,   80, 1,  '共通', '弾の速さ', 'LED/秒'],
+  ['FIRE_COOLDOWN', 0.12, 0.05, 0.4,0.01,'共通','連射の間隔', '秒'],
+  ['BONUS_ZONE', 24,   0,    40, 1,  '共通', '銀のゾーン（2点）', '手元から何個以内で BONUS_PTS 点。薄い銀に光る。'],
+  ['BONUS3_ZONE', 6,    0,    20, 1,  '共通', '金のゾーン（3点）', '手元から何個以内で BONUS3_PTS 点。薄い金色に光る。銀より内側。'],
+  ['BONUS_PTS', 2,    1,     5, 1,  '共通', '銀の点', ''],
+  ['BONUS3_PTS', 3,    1,     6, 1,  '共通', '金の点', ''],
+  ['WARN_ZONE', 0,    0,    30, 1,  '共通', '点滅ゾーン', '手元から何個以内で敵が点滅。'],
+  ['GROUP_GAP', 3.0,  1,    8,  0.5,'共通', 'かたまりの間隔', '同時に出る敵の間隔[LED]'],
+  ['MIN_GAP', 2.0,  0,    5,  0.5,'共通', '光どうしの車間距離', 'これより詰まらない[LED]。'],
+  ['REACT', 0.45, 0.15, 1.2,0.05,'共通','遊ぶ人の反応時間', '難易度の判定とオート試行に使う[秒]'],
+  ['CROWD_SLOW', 0.15, 0,    0.5,0.01,'手加減', '混雑ブレーキ', '敵が1体増えるごとに、落ちる速さをこの割合ずつ落とす'],
+  ['CROWD_MIN', 0.45, 0.2,  1,  0.05,'手加減', 'ブレーキの下限', 'どれだけ混んでもこの倍率までしか遅くしない'],
+  ['NEAR_ZONE', 10,    0,    25, 1,  '手加減', '接近ブレーキの範囲', '手元から何個以内でゆっくりになるか[LED]'],
+  ['NEAR_SLOW', 0.20, 0.2,  1,  0.05,'手加減', '手元での速さの倍率', '手元に着く瞬間の速さ。1.00 でブレーキなし'],
+  ['T_LIMIT', 60,   20,  180, 5,  'ゲームの進み方', '制限時間', '秒'],
+  ['T_SPEED0', 10,   4,    30, 0.5,'ゲームの進み方', '初速', 'LED/秒'],
+  ['T_SPEED_UP', 0.2,  0,     3, 0.1,'ゲームの進み方', '1点ごとの加速', 'LED/秒。0.6 だと 20秒で詰む'],
+  ['T_SPEED_MAX', 25,   10,   60, 1,  'ゲームの進み方', '速度の上限', 'LED/秒'],
+  ['T_INT0', 1.8,  0.3,   4, 0.1,'ゲームの進み方', '出現間隔', '秒'],
+  ['T_INT_MIN', 1.8, 0.2,   2, 0.05,'ゲームの進み方','出現間隔の下限', '秒'],
+  ['T_DECAY', 0.97, 0.85,  1, 0.01,'ゲームの進み方','間隔の詰まり方', '1回出るごとに掛ける。小さいほど早く詰まる'],
+  ['T_ON_MAX', 4,    1,    12, 1,  'ゲームの進み方','同時に出る上限（最初）', '画面にこの数いたら新しく湧かせない。序盤の余裕を決める'],
+  ['T_ON_GROW', 28,   5,    60, 1,  'ゲームの進み方','上限が増える点数', 'この点ごとに上限+1。終盤の休みのなさを決める。'],
+  ['T_ON_MAX_END', 8,    1,    12, 1,  'ゲームの進み方','同時に出る上限（最後）', 'ここまでしか増えない'],
+  ['T_GROUP_MIN', 1,    1,     4, 1,  'ゲームの進み方', '最初の個数', ''],
+  ['T_GROUP_MAX', 3,    1,     6, 1,  'ゲームの進み方', '個数の上限', ''],
+  ['T_GROW', 20,    3,    40, 1,  'ゲームの進み方', '個数が増える点数', 'この点ごとに+1個。'],
+  ['MISS_CD_T', 0.70, 0.1,   2, 0.05,'ゲームの進み方','お手つきの罰', '秒。「ボ・ボ・ボ」が鳴っている間は撃てない（実機の音と同じ長さ）'],
+];
+
+const P = {};
+DEFS.forEach(d => P[d[0]] = d[1]);
+P.FEVER = 0; P.FEVER_T = 10; P.FEVER_EVERY = .7; P.FEVER_SPEED = 24; P.FEVER_NEAR = 0; P.FEVER_SAFE = 0;   // 使わない
+try { const s = JSON.parse(localStorage.getItem('led_shooting_sim.1') || 'null'); if (s) Object.keys(P).forEach(k => { if (typeof s[k] === 'number') P[k] = s[k]; }); } catch(e){}
+const saveP = () => { try { localStorage.setItem('led_shooting_sim.1', JSON.stringify(P)); } catch(e){} };
+
+const COL = [[255,40,30],[40,90,255],[30,200,70]];   // 赤・青・緑
+
+// =====================================================================
+//  ゲーム本体（描画に依存しない。オート試行でも同じ関数を使う）
+// =====================================================================
+const HIT_FADE = 0.15, HIT_WHITE = 100;   // 命中の余韻 [秒] と白の明るさ
+const FIRST_SPAWN = 0.8, HIT_TOL = 0.5;   // 最初の光が出るまで [秒] と、弾が当たったと見なす距離 [LED]（.ino の startGame() の spawnTimer = 0.8 と bullet.pos >= enemy.pos - 0.5
+function newGame(rng) {
+  return {
+    rng: rng || Math.random,
+    st: 'PLAY', t: 0, score: 0, kills: 0, over: null,
+    enemies: [], bullets: [], hits: [],
+    cd: 0, lastCol: -1, missFlash: 0, bonusFlash: 0, flashZone: 0, feverOn: false, slip: 0,
+    timeLeft: P.T_LIMIT, speed: P.T_SPEED0, interval: P.T_INT0, spawnT: FIRST_SPAWN,
+  };
+}
+// 混雑ブレーキ：画面の敵が n 体のときの速度倍率
+const crowdFactor = n => Math.max(P.CROWD_MIN, 1 - P.CROWD_SLOW * Math.max(0, n - 1));
+// 接近ブレーキ：手元から p の位置にいる敵の速度倍率（NEAR_ZONE の外は 1.0、手元で NEAR_SLOW）
+const nearFactor = p => (P.NEAR_ZONE <= 0 || p >= P.NEAR_ZONE)
+  ? 1 : P.NEAR_SLOW + (1 - P.NEAR_SLOW) * (p / P.NEAR_ZONE);
+// 上端から手元までにかかる実時間（接近ブレーキを積分したもの）
+function travelTime(v) {
+  const Z = Math.min(P.NEAR_ZONE, P.N), s = P.NEAR_SLOW;
+  if (Z <= 0 || s >= 0.999) return P.N / v;
+  return (P.N - Z) / v + (Z * Math.log(1 / s)) / (v * (1 - s));
+}
+
+// タイムモード：同時に画面に出せる敵の数。点が伸びるほど増え、終盤は休みがなくなる
+const onMaxOf = score => Math.min(Math.round(P.T_ON_MAX_END),
+                                  Math.round(P.T_ON_MAX) + Math.floor(score / Math.max(1, P.T_ON_GROW)));
+
+// かたまりの色：赤・青・緑を並べかえた順をくり返す。3 個なら必ず 3 色が 1 個ずつ、4 個以上もどの 3 個続きも 3 色、隣どうしは必ず違う色。
+// 1 個目は前のかたまりの最後の色と違う色にする
+function groupColors(G, n) {
+  const q = [0, 1, 2];
+  for (let i = 2; i > 0; i--) { const j = Math.floor(G.rng() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
+  if (q[0] === G.lastCol) { const j = 1 + Math.floor(G.rng() * 2); [q[0], q[j]] = [q[j], q[0]]; }
+  const cs = Array.from({ length: n }, (_, k) => q[k % 3]);
+  if (n) G.lastCol = cs[n - 1];
+  return cs;
+}
+
+function spawnGroupT(G) {                        // タイム：一定間隔で湧く
+  if (G.enemies.length >= onMaxOf(G.score)) { G.spawnT = 0.15; return; }        // 混んでいたら湧かせない
+  const n = Math.min(Math.round(P.T_GROUP_MAX), Math.round(P.T_GROUP_MIN) + Math.floor(G.score / P.T_GROW));
+  groupColors(G, n).forEach((c, k) => G.enemies.push({ p: P.N - 1 + k * P.GROUP_GAP, c }));
+  G.interval = Math.max(P.T_INT_MIN, G.interval * P.T_DECAY);
+  G.spawnT = G.interval;
+}
+function spawnFever(G) {                        // フィーバー：FEVER_EVERY 秒ごとに 1 個ずつ（同時に出る上限は見ない）。色はランダム（前の光と同じ色は続けない）
+  const c = G.lastCol < 0 ? Math.floor(G.rng() * 3) : (G.lastCol + 1 + Math.floor(G.rng() * 2)) % 3;
+  G.enemies.push({ p: P.N - 1, c, fv: true }); G.lastCol = c;
+  G.spawnT = P.FEVER_EVERY;
+}
+function fire(G, c) {
+  if (G.st !== 'PLAY' || G.cd > 0) return;
+  G.bullets.push({ p: 0, c });
+  if (G.ev) G.ev.push('fire');
+  G.cd = P.FIRE_COOLDOWN;
+}
+function endGame(G, why) { G.st = 'OVER'; G.over = why; }
+
+function update(G, dt) {
+  G.t += dt;
+  if (G.st !== 'PLAY') return;
+
+  if (G.cd > 0) G.cd -= dt;
+  if (G.missFlash > 0) G.missFlash -= dt;
+  if (G.bonusFlash > 0) G.bonusFlash -= dt;
+
+  // --- 出現 ---
+  G.timeLeft -= dt;
+  if (G.timeLeft <= 0) { endGame(G, 'time'); return; }
+  const fever = P.FEVER >= 0.5 && G.timeLeft < P.FEVER_T;          // フィーバー（試し）
+  if (fever && !G.feverOn) { G.feverOn = true; G.spawnT = 0; }
+  G.spawnT -= dt;
+  if (G.spawnT <= 0) { if (fever) spawnFever(G); else spawnGroupT(G); }
+  G.speed = Math.min(P.T_SPEED_MAX, P.T_SPEED0 + P.T_SPEED_UP * G.score);
+
+  // --- 移動（混雑ブレーキ＋接近ブレーキ。フィーバーの光だけは FEVER_SPEED で、混雑ブレーキなし）---
+  const crowd = crowdFactor(G.enemies.filter(e => !e.fv).length);
+  for (const e of G.enemies) e.p -= (e.fv ? P.FEVER_SPEED * (P.FEVER_NEAR >= 0.5 ? nearFactor(e.p) : 1) : G.speed * crowd * nearFactor(e.p)) * dt;
+  G.enemies.sort((a, b) => a.p - b.p);                                  // 車間距離：下の光より MIN_GAP 以上うしろに並ばせる（実機と同じ）
+  for (let i = 1; i < G.enemies.length; i++) if (G.enemies[i].p < G.enemies[i - 1].p + P.MIN_GAP) G.enemies[i].p = G.enemies[i - 1].p + P.MIN_GAP;
+  for (const b of G.bullets) b.p += P.BULLET_SPEED * dt;
+  for (const h of G.hits) h.t -= dt;
+  G.hits = G.hits.filter(h => h.t > 0);
+  G.bullets = G.bullets.filter(b => b.p <= P.N);
+
+  // --- 当たり判定（先頭の敵だけが弾を受ける）---
+  if (G.enemies.length) {
+    let li = 0;
+    for (let i = 1; i < G.enemies.length; i++) if (G.enemies[i].p < G.enemies[li].p) li = i;
+    const lead = G.enemies[li];
+    for (let i = G.bullets.length - 1; i >= 0; i--) {
+      const b = G.bullets[i];
+      if (b.p >= lead.p - HIT_TOL) {
+        G.bullets.splice(i, 1);
+        if (b.c === lead.c) {
+          if (lead.p < P.BONUS3_ZONE)     { G.score += Math.round(P.BONUS3_PTS); G.bonusFlash = 0.3; G.flashZone = 3; if (G.ev) G.ev.push('hit3'); }   // 金（3点）
+          else if (lead.p < P.BONUS_ZONE) { G.score += Math.round(P.BONUS_PTS);  G.bonusFlash = 0.3; G.flashZone = 2; if (G.ev) G.ev.push('hit2'); }   // 銀（2点）
+          else { G.score += 1; if (G.ev) G.ev.push('hit'); }
+          G.kills++;
+          G.hits.push({ p: lead.p, t: HIT_FADE, c: lead.c });   // 余韻：控えめな白が 2 個ふっと消える（実機と同じ）
+          G.enemies.splice(li, 1);
+        } else {
+          G.cd = P.MISS_CD_T;
+          G.missFlash = 0.3;
+          if (G.ev) G.ev.push('miss');
+        }
+        break;
+      }
+    }
+  }
+
+  // --- 敵が手元に到達したら即終了（フィーバー中で FEVER_SAFE なら消えるだけ）---
+  if (fever && P.FEVER_SAFE >= 0.5) { const n0 = G.enemies.length; G.enemies = G.enemies.filter(e => e.p > 0); G.slip += n0 - G.enemies.length; }
+  for (let i = G.enemies.length - 1; i >= 0; i--) {
+    if (G.enemies[i].p <= 0) { endGame(G, 'hit'); return; }
+  }
+}
+
+// =====================================================================
+//  オート試行（人間の代わり）
+// =====================================================================
+function autoPlay(react, missRate, seed) {
+  let s = seed >>> 0;
+  const rng = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const G = newGame(rng);
+  const dt = 1 / 60;
+  let seen = new Map(), guard = 0, idle = 0, onSum = 0, steps = 0, idleLate = 0, lateSteps = 0, shots = 0, shotsLate = 0;
+  while (G.st !== 'OVER' && guard++ < 60 * 60 * 6) {       // 最長6分で打ち切り
+    if (G.st === 'PLAY' && G.enemies.length) {
+      let li = 0;
+      for (let i = 1; i < G.enemies.length; i++) if (G.enemies[i].p < G.enemies[li].p) li = i;
+      const lead = G.enemies[li];
+      if (!seen.has(lead)) seen.set(lead, G.t + react);
+      if (G.cd <= 0 && G.bullets.length < G.enemies.length && G.t >= seen.get(lead)) {
+        const wrong = rng() < missRate;
+        fire(G, wrong ? (lead.c + 1 + Math.floor(rng() * 2)) % 3 : lead.c);
+        shots++;
+        if (G.timeLeft < P.T_LIMIT / 3) shotsLate++;
+      }
+    }
+    if (G.st === 'PLAY') {                       // 「休み」＝画面に敵が1体もいない時間
+      steps++; onSum += G.enemies.length;
+      if (!G.enemies.length) idle++;
+      const late = G.timeLeft < P.T_LIMIT / 3;   // 終盤＝残り 1/3
+      if (late) { lateSteps++; if (!G.enemies.length) idleLate++; }
+    }
+    update(G, dt);
+  }
+  return { sec: G.t, score: G.score, kills: G.kills, why: G.over,
+           idle: steps ? idle / steps : 0, on: steps ? onSum / steps : 0,
+           idleLate: lateSteps ? idleLate / lateSteps : 0,
+           rate: steps ? shots / (steps * dt) : 0,
+           rateLate: lateSteps ? shotsLate / (lateSteps * dt) : 0 };
+}
+
+// =====================================================================
+//  画面
+// =====================================================================
+const $ = id => document.getElementById(id);
+const cv = $('strip'), cx = cv.getContext('2d');
+let G = null, idleT = 0, last = performance.now();
+let hi = 0;
+try { const h = JSON.parse(localStorage.getItem('lls.hi') || 'null');
+      hi = (h && typeof h === 'object') ? (+h[0] || 0) : (+h || 0); } catch(e){}
+let log = [];
+try { log = JSON.parse(localStorage.getItem('lls.log') || '[]'); } catch(e){}
+const saveLog = () => { try { localStorage.setItem('lls.log', JSON.stringify(log.slice(-400))); } catch(e){} };
+
+function leds() {
+  const a = Array.from({ length: Math.round(P.N) }, () => [0, 0, 0]);
+  const put = (i, c, s) => { i = Math.round(i); if (i < 0 || i >= a.length) return;
+    a[i] = [Math.min(255, c[0] * s), Math.min(255, c[1] * s), Math.min(255, c[2] * s)]; };
+
+  if (!G || G.st === 'IDLE') {                                  // 待機：水色×オレンジのウェーブ
+    for (let i = 0; i < a.length; i++) {
+      const w = Math.sin((i / 20 - idleT / 2) * Math.PI * 2) * 0.5 + 0.5;
+      a[i] = [(255 * w + 30 * (1 - w)) * 0.4, (150 * w + 200 * (1 - w)) * 0.4, (20 * w + 220 * (1 - w)) * 0.4];
+    }
+    return a;
+  }
+  if (G.st === 'OVER') { put(0, [255, 60, 40], 1); return a; }
+
+  for (let p = 0; p < P.BONUS_ZONE; p++) {                       // 銀と金のゾーン：常に薄く、当てた直後はそのゾーンが光る（実機と同じ）
+    const gold = p < P.BONUS3_ZONE, lit = G.bonusFlash > 0 && (G.flashZone === 3) === gold;
+    put(p, gold ? [255, 170, 0] : [170, 170, 210], lit ? 1 : (gold ? 0.18 : 0.10));
+  }
+  if (G.timeLeft < 10 && Math.floor(G.t / 0.12) % 2 === 0) put(0, [120, 120, 120], 1);   // 残り10秒で手元が点滅（実機と同じ）
+  for (const b of G.bullets) put(b.p, COL[b.c], 0.85);                 // 弾を先に、光をその上に描く（実機と同じ）
+  for (const e of G.enemies) {
+    let s = 1;
+    if (e.p < P.WARN_ZONE) s = 0.35 + 0.65 * (Math.sin(G.t * 18) * 0.5 + 0.5);
+    put(e.p, COL[e.c], s); put(e.p + 1, COL[e.c], s * 0.35);
+  }
+  for (const h of G.hits) { const k = h.t / HIT_FADE * HIT_WHITE / 255; put(h.p, [255, 255, 255], k); put(h.p + 1, [255, 255, 255], k); }   // 命中の余韻（控えめな白）
+  if (G.missFlash > 0) put(0, [255, 0, 0], 1);
+  return a;
+}
+function render() {
+  const a = leds(), n = a.length, h = cv.height / n;
+  cx.fillStyle = '#05060a'; cx.fillRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < n; i++) {
+    const y = cv.height - (i + 1) * h, c = a[i];
+    const d = v => Math.round(255 * Math.pow(Math.min(255, Math.max(0, v)) / 255, 0.55));   // 画面では暗い色ほど暗く見えるので明るめに（実物の LED は暗い色もよく見える）
+    cx.fillStyle = `rgb(${d(c[0])},${d(c[1])},${d(c[2])})`;
+    cx.fillRect(7, y + 0.6, cv.width - 14, Math.max(1.5, h - 1.2));
+    if (c[0] + c[1] + c[2] > 90) {
+      cx.globalAlpha = 0.28; cx.fillRect(1, y - h * 0.5, cv.width - 2, h * 2); cx.globalAlpha = 1;
+    }
+  }
+  if (G && G.st === 'PLAY') {                                   // ゾーンの帯（画面だけ）：テープの両はしに 金・銀 をはっきり描く
+    const band = (from, to, col) => { const y0 = cv.height - to * h, hh = (to - from) * h;
+      cx.fillStyle = col; cx.fillRect(0, y0 + 1, 4, hh - 2); cx.fillRect(cv.width - 4, y0 + 1, 4, hh - 2); };
+    band(P.BONUS3_ZONE, P.BONUS_ZONE, '#b9c2d6');
+    band(0, P.BONUS3_ZONE, '#ffb000');
+  }
+}
+function hud() {
+  if (!G) { $('v1').textContent = '0'; $('v2').textContent = Math.round(P.T_LIMIT); $('v3').textContent = '0'; }
+  else { $('v1').textContent = G.score; $('v2').textContent = Math.max(0, G.timeLeft).toFixed(1); $('v3').textContent = G.kills;
+         if (G.st === 'PLAY') $('msg').textContent = G.feverOn ? 'フィーバー！' + (G.slip ? `（こぼし ${G.slip}）` : '') : ''; }
+  $('vhi').textContent = hi ? hi + ' 点' : '—';
+}
+
+// ---- いまの難易度 ----
+// g 体を手元に着く前にさばききれるか。1.0 未満は物理的に無理
+function feasible(g, v) {
+  const ve = v * crowdFactor(g);
+  const need = g * (P.REACT + (P.N * 0.6) / (P.BULLET_SPEED + ve));
+  return travelTime(ve) / need;
+}
+function liveBox() {
+  const g = onMaxOf(G ? G.score : 0);
+  const v = G ? G.speed : P.T_SPEED0;
+  const r = feasible(g, v), cls = r >= 1.25 ? 'ok' : r >= 1.0 ? 'warn' : 'ng';
+  const word = r >= 1.25 ? '余裕あり' : r >= 1.0 ? 'ぎりぎり' : '間に合わない';
+  const col = cls === 'ok' ? 'green' : cls === 'warn' ? 'amber' : 'red';
+  $('live').innerHTML =
+    `<table><tr><th class="l">項目</th><th>値</th></tr>` +
+    `<tr><td class="l">同時に出る上限</td><td>${g} 体</td></tr>` +
+    `<tr><td class="l">いま画面に</td><td>${G ? G.enemies.length : 0} 体</td></tr>` +
+    `<tr><td class="l">素の速さ</td><td>${v.toFixed(1)} LED/秒</td></tr>` +
+    `<tr><td class="l">混雑ブレーキ後</td><td>${(v * crowdFactor(g)).toFixed(1)} LED/秒（×${crowdFactor(g).toFixed(2)}）</td></tr>` +
+    `<tr><td class="l">手元まで</td><td>${travelTime(v * crowdFactor(g)).toFixed(1)} 秒</td></tr>` +
+    `<tr><td class="l">1体にかかる時間</td><td>${(P.REACT + (P.N * 0.6) / (P.BULLET_SPEED + v)).toFixed(2)} 秒</td></tr>` +
+    `<tr><td class="l">余裕</td><td class="${cls}">×${r.toFixed(2)} ${word}</td></tr></table>` +
+    `<div class="bar"><i style="width:${Math.min(100, r * 50)}%; background:var(--${col})"></i></div>`;
+}
+
+// ---- 難易度表 ----
+function curveTable() {
+  let h = '<table><tr><th>点数</th><th>同時の上限</th><th>1回に湧く数</th><th>素の速さ</th><th>ブレーキ後</th><th>手元まで</th><th>判定</th></tr>';
+  for (let sc = 0; sc <= 80; sc += 10) {
+    const g = onMaxOf(sc);
+    const n = Math.min(Math.round(P.T_GROUP_MAX), Math.round(P.T_GROUP_MIN) + Math.floor(sc / P.T_GROW));
+    const v = Math.min(P.T_SPEED_MAX, P.T_SPEED0 + P.T_SPEED_UP * sc);
+    const ve = v * crowdFactor(g);
+    const r = feasible(g, v), cls = r >= 1.25 ? 'ok' : r >= 1.0 ? 'warn' : 'ng';
+    h += `<tr><td>${sc}</td><td>${g}</td><td>${n}</td><td>${v.toFixed(1)}</td><td>${ve.toFixed(1)}</td><td>${travelTime(ve).toFixed(1)}秒</td><td class="${cls}">×${r.toFixed(2)}</td></tr>`;
+  }
+  $('curve').innerHTML = h + '</table>';
+}
+
+// ---- 調整パネル ----
+function buildTune() {
+  const groups = {};
+  DEFS.forEach(d => (groups[d[5]] = groups[d[5]] || []).push(d));
+  let h = '';
+  for (const gname in groups) {
+    h += `<div class="grp">${gname}</div>`;
+    for (const [k, , mn, mx, st, , label, hint] of groups[gname]) {
+      const isBool = (mn === 0 && mx === 1 && st === 1);
+      h += `<div class="row"><label for="s-${k}">${label}<span class="hint">${hint}</span></label>` +
+        (isBool
+          ? `<input type="checkbox" id="s-${k}" ${P[k] >= 0.5 ? 'checked' : ''}><output id="o-${k}">${P[k] >= 0.5 ? 'オン' : 'オフ'}</output>`
+          : `<input type="range" id="s-${k}" min="${mn}" max="${mx}" step="${st}" value="${P[k]}"><output id="o-${k}">${P[k]}</output>`) +
+        `</div>`;
+    }
+  }
+  h += `<div style="margin-top:10px"><button class="act" id="defaults">すべて既定値に戻す</button></div>`;
+  $('p-tune').innerHTML = `<h2>調整</h2>` + h;
+  DEFS.forEach(([k, , mn, mx, st]) => {
+    const el = $('s-' + k), out = $('o-' + k), isBool = (mn === 0 && mx === 1 && st === 1);
+    el.addEventListener('input', () => {
+      P[k] = isBool ? (el.checked ? 1 : 0) : +el.value;
+      out.textContent = isBool ? (el.checked ? 'オン' : 'オフ') : el.value;
+      saveP(); curveTable(); liveBox(); codeOut();
+    });
+  });
+  $('defaults').addEventListener('click', () => { DEFS.forEach(d => P[d[0]] = d[1]); saveP(); buildTune(); curveTable(); liveBox(); codeOut(); });
+}
+
+// ---- 記録 ----
+function logOut() {
+  if (!log.length) { $('logOut').innerHTML = '<p class="note">まだ記録がありません。遊ぶと 1 回ずつ貯まります。</p>'; return; }
+  const secs = log.map(x => x.sec).sort((a, b) => a - b);
+  const A = x => x.reduce((a, b) => a + b, 0) / x.length;
+  const done = Math.round(100 * log.filter(x => x.why === 'time').length / log.length);
+  const per = Math.round(3600 / (A(secs) + 15));
+  $('logOut').innerHTML =
+    `<table><tr><th>回数</th><th>平均秒</th><th>中央値</th><th>最短</th><th>最長</th><th>平均点</th><th>最高点</th><th>完走</th></tr>` +
+    `<tr><td>${log.length}</td><td><b>${A(secs).toFixed(1)}</b></td><td>${secs[secs.length>>1].toFixed(1)}</td>` +
+    `<td>${secs[0].toFixed(1)}</td><td>${secs[secs.length-1].toFixed(1)}</td>` +
+    `<td>${A(log.map(x => x.score)).toFixed(1)}</td><td>${Math.max.apply(null, log.map(x => x.score))}</td><td>${done}%</td></tr></table>` +
+    `<p class="note"><b>回転率</b>は「平均秒」で見る。<b>1時間で何人さばけるか＝3600÷（平均秒＋入れ替よ15秒）</b>。
+     いまの平均なら 1 時間あたり約 <b>${per}人</b>。</p>` +
+    `<table style="margin-top:8px"><tr><th>#</th><th>点</th><th>秒</th><th>撃墜</th><th class="l">終わり方</th></tr>` +
+    log.slice(-12).reverse().map((x, i) =>
+      `<tr><td>${log.length - i}</td><td>${x.score}</td><td>${x.sec.toFixed(1)}</td><td>${x.kills}</td>` +
+      `<td class="l">${({ time: '時間切れ（完走）', hit: '手元に到達' })[x.why] || ''}</td></tr>`).join('') +
+    `</table>`;
+}
+
+// ---- オート試行 ----
+function buildAuto() {
+  $('autoCtl').innerHTML =
+    `<div class="row"><label for="a-react">反応時間<span class="hint">上の「子供の反応時間」を使う</span></label>
+      <input type="range" id="a-react" min="0.15" max="1.2" step="0.05" value="${P.REACT}"><output id="a-ro">${P.REACT}</output></div>
+     <div class="row"><label for="a-miss">押し間違い率<span class="hint">色を間違える割合</span></label>
+      <input type="range" id="a-miss" min="0" max="0.4" step="0.01" value="0.08"><output id="a-mo">0.08</output></div>`;
+  $('a-react').addEventListener('input', e => { P.REACT = +e.target.value; $('a-ro').textContent = e.target.value; saveP(); curveTable(); liveBox(); });
+  $('a-miss').addEventListener('input', e => $('a-mo').textContent = e.target.value);
+}
+function summarize(rows) {
+  const secs = rows.map(r => r.sec).sort((a, b) => a - b);
+  const vals = rows.map(r => r.score).sort((a, b) => a - b);
+  const avg = x => x.reduce((a, b) => a + b, 0) / x.length;
+  return { n: rows.length, avg: avg(secs), med: secs[secs.length >> 1], min: secs[0], max: secs[secs.length - 1],
+           v: avg(vals), vmax: vals[vals.length - 1],
+           idle: avg(rows.map(r => r.idle)), idleLate: avg(rows.map(r => r.idleLate)), on: avg(rows.map(r => r.on)),
+           rateLate: avg(rows.map(r => r.rateLate)),
+           done: Math.round(100 * rows.filter(r => r.why === 'time').length / rows.length) };
+}
+function runAuto(reacts) {
+  const miss = +$('a-miss').value, N = 50;
+  let h = `<table><tr><th class="l">条件</th><th>回数</th><th>平均秒</th><th>最短</th><th>平均点</th><th>最高点</th><th>終盤の休み</th><th>終盤の手数</th><th>敵数</th><th>完走</th></tr>`;
+  for (const rc of reacts) {
+    const keep = P.REACT; P.REACT = rc;
+    const rows = [];
+    for (let i = 0; i < N; i++) rows.push(autoPlay(rc, miss, 12345 + i * 7919));
+    const s = summarize(rows);
+    const ic = s.idleLate < 0.05 ? 'ok' : s.idleLate < 0.15 ? 'warn' : 'ng';
+    const rc2 = s.rateLate >= 1.6 ? 'ok' : s.rateLate >= 1.1 ? 'warn' : 'ng';
+    const name = rc <= 0.33 ? '速い子' : rc <= 0.55 ? 'ふつう' : '遅い子';
+    h += `<tr><td class="l">${name}（${rc.toFixed(2)}秒）</td><td>${s.n}</td>
+          <td><b>${s.avg.toFixed(1)}</b></td><td>${s.min.toFixed(1)}</td>
+          <td>${s.v.toFixed(1)}点</td><td>${s.vmax}点</td>
+          <td class="${ic}">${(s.idleLate*100).toFixed(0)}%</td>
+          <td class="${rc2}">${s.rateLate.toFixed(2)}回/秒</td>
+          <td>${s.on.toFixed(1)}</td><td>${s.done}%</td></tr>`;
+    P.REACT = keep;
+  }
+  $('autoOut').innerHTML = h + '</table>' +
+    `<p class="note">「平均秒」が 1 人あたりの占有時間の目安。<b>1時間で何人さばけるか＝3600÷（平均秒＋入れ替え15秒）</b>。<br>
+     <b>休み率</b>＝画面に敵が1体もいなかった時間の割合。<b>終盤の休み</b>が
+     <span class="ok">5%未満</span>なら「ずっと押しっぱなし」、<span class="ng">15%以上</span>なら手が空く時間が多い。<br>
+     <b>終盤の手数</b>＝終盤に1秒あたり何回ボタンを押す必要があるか。<span class="ok">1.6回/秒以上</span>で必死、
+     <span class="ng">1.1回/秒未満</span>だと余裕がある。<b>完走</b>＝最後まで生き延びた割合。</p>`;
+}
+
+// ---- 出力 ----
+function codeOut() {
+  const f = (k, d) => (Math.round(P[k] * 100) / 100).toFixed(d);
+  $('code').textContent =
+`// ===== 共通 =====
+#define NUM_LEDS         ${Math.round(P.N)}
+const float BULLET_SPEED  = ${f('BULLET_SPEED',1)};
+const float FIRE_COOLDOWN = ${f('FIRE_COOLDOWN',2)};
+const int   BONUS_ZONE    = ${Math.round(P.BONUS_ZONE)};
+const int   BONUS3_ZONE   = ${Math.round(P.BONUS3_ZONE)};
+const int   BONUS_POINTS  = ${Math.round(P.BONUS_PTS)};
+const int   BONUS3_POINTS = ${Math.round(P.BONUS3_PTS)};
+const int   WARN_ZONE     = ${Math.round(P.WARN_ZONE)};
+const float GROUP_GAP     = ${f('GROUP_GAP',1)};
+const float ENEMY_MIN_GAP = ${f('MIN_GAP',1)};
+
+// ===== 手加減 =====
+const float CROWD_SLOW    = ${f('CROWD_SLOW',2)};   // 敵1体増えるごとに速度×(1-この値)
+const float CROWD_MIN     = ${f('CROWD_MIN',2)};   // 混雑ブレーキの下限倍率
+const int   NEAR_ZONE     = ${Math.round(P.NEAR_ZONE)};     // 手元からこの数以内でゆっくりになる
+const float NEAR_SLOW     = ${f('NEAR_SLOW',2)};   // 手元での速度倍率
+//  float crowd = max(CROWD_MIN, 1.0 - CROWD_SLOW * (nE - 1));
+//  float near  = (p >= NEAR_ZONE) ? 1.0 : NEAR_SLOW + (1.0 - NEAR_SLOW) * (p / NEAR_ZONE);
+//  p -= speed * crowd * near * dt;
+
+// ===== タイムモード =====
+const float TIME_LIMIT       = ${f('T_LIMIT',1)};
+const float ENEMY_SPEED0     = ${f('T_SPEED0',1)};
+const float ENEMY_SPEED_UP   = ${f('T_SPEED_UP',2)};
+const float ENEMY_SPEED_MAX  = ${f('T_SPEED_MAX',1)};
+const float SPAWN_INTERVAL0  = ${f('T_INT0',2)};
+const float SPAWN_INTERVAL_MIN = ${f('T_INT_MIN',2)};
+const float SPAWN_DECAY      = ${f('T_DECAY',2)};
+const int   ON_SCREEN_MAX0   = ${Math.round(P.T_ON_MAX)};    // 同時に出る上限（最初）
+const int   ON_SCREEN_GROW   = ${Math.round(P.T_ON_GROW)};   // この点ごとに上限+1
+const int   ON_SCREEN_MAXEND= ${Math.round(P.T_ON_MAX_END)};    // 同時に出る上限（最後）
+//  int onMax = min(ON_SCREEN_MAX_END, ON_SCREEN_MAX0 + score / ON_SCREEN_GROW);
+const int   GROUP_MIN        = ${Math.round(P.T_GROUP_MIN)};
+const int   GROUP_MAX        = ${Math.round(P.T_GROUP_MAX)};
+const int   GROUP_GROW_EVERY = ${Math.round(P.T_GROW)};
+const float MISS_COOLDOWN    = ${f('MISS_CD_T',2)};`;
+}
+
+// =====================================================================
+//  操作
+// =====================================================================
+// ---- 音----
+const SND = {
+  fire: [[1610, 12], [1035, 18]], hit: [[1800, 15], [2400, 15], [3150, 26]],
+  hit2: [[1760, 30], [2349, 30], [3136, 90]], hit3: [[1760, 30], [2093, 30], [2637, 30], [3136, 30], [0, 25], [3136, 60], [3520, 130]],
+  miss: [[300, 120], [0, 130], [300, 120], [0, 130], [300, 120], [0, 80]],
+  start: [[838, 110], [1055, 110], [1254, 110], [1674, 220], [0, 70], [1254, 110], [1674, 500]],
+  tick: [[2600, 15]], timeup: [[2110, 105], [0, 67], [2110, 105], [0, 67], [2110, 665]],
+  over: [[1187, 230], [0, 50], [1121, 230], [0, 50], [1058, 230], [0, 50], [998, 110], [1058, 110], [998, 110], [1058, 110], [998, 700]],
+  record: [[1047, 120], [1319, 120], [1568, 120], [2093, 330]],
+};
+const SPRIO = { fire: 1, hit: 4, hit2: 4, hit3: 4, miss: 4, tick: 5, start: 9, timeup: 9, over: 9, record: 9 };
+let AC = null, sOsc = null, sPrio = 0, sEnd = 0, soundOn = true;
+try { soundOn = localStorage.getItem('lls.snd') !== '0'; } catch(e){}
+function snd(name) {
+  if (!soundOn) return;
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const now = AC.currentTime, pr = SPRIO[name];
+    if (now < sEnd && pr < sPrio) return;                     // 鳴っている音より弱い音は割り込まない（実機と同じ）
+    if (sOsc) { try { sOsc.stop(); } catch(e){} }
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'square'; g.gain.value = 0; o.connect(g); g.connect(AC.destination);
+    let t = now;
+    for (const [hz, ms] of SND[name]) { if (hz) { o.frequency.setValueAtTime(hz, t); g.gain.setValueAtTime(0.05, t); } else g.gain.setValueAtTime(0, t); t += ms / 1000; }
+    g.gain.setValueAtTime(0, t); o.start(now); o.stop(t + 0.02);
+    sOsc = o; sPrio = pr; sEnd = t;
+  } catch(e) {}
+}
+function sndBtn() { const b = $('snd'); if (b) b.textContent = soundOn ? '音：オン' : '音：オフ'; }
+function start() { G = newGame(); G.st = 'PLAY'; G.ev = []; G.lastTick = 99; $('msg').textContent = ''; snd('start'); }
+function finish() {
+  log.push({ sec: G.t, score: G.score, kills: G.kills, why: G.over }); saveLog(); logOut();
+  snd(G.over === 'time' ? 'timeup' : 'over');
+  if (G.score > hi) setTimeout(() => snd('record'), 2300);
+  if (G.score > hi) { hi = G.score; try { localStorage.setItem('lls.hi', JSON.stringify(hi)); } catch(e){} $('msg').textContent = '新記録！'; }
+  else $('msg').textContent = ({ time: '時間切れ', hit: '手元に到達 — 終了' })[G.over] || '';
+  G = null;
+}
+document.querySelectorAll('.pad').forEach(b => {
+  const c = +b.dataset.c;
+  b.addEventListener('pointerdown', () => { if (G) fire(G, c); });
+});
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === 'j' && G) fire(G, 0);
+  if (k === 'k' && G) fire(G, 1);
+  if (k === 'l' && G) fire(G, 2);
+  if (e.code === 'Space') { e.preventDefault(); if (!G) start(); }
+});
+$('start').addEventListener('click', () => { if (!G) start(); });
+$('snd').addEventListener('click', () => { soundOn = !soundOn; try { localStorage.setItem('lls.snd', soundOn ? '1' : '0'); } catch(e){} sndBtn(); if (soundOn) snd('hit'); });
+sndBtn();
+$('reset').addEventListener('click', () => { if (confirm('プレイ記録と最高記録を消します。よろしいですか？')) { log = []; hi = 0; saveLog(); try { localStorage.removeItem('lls.hi'); } catch(e){} logOut(); hud(); } });
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  ['tune','curve','auto','log','out'].forEach(n => $('p-' + n).hidden = (n !== t.dataset.t));
+}));
+$('runAuto').addEventListener('click', () => runAuto([P.REACT]));
+$('runAuto3').addEventListener('click', () => runAuto([0.30, 0.45, 0.70]));
+$('copy').addEventListener('click', () => {
+  const t = $('code').textContent;
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => $('copy').textContent = 'コピーしました', () => {});
+  setTimeout(() => $('copy').textContent = 'コピー', 1500);
+});
+
+// テープの高さを画面の高さに合わせる
+function fitStrip() {
+  const card = cv.closest('.card');
+  const others = card.getBoundingClientRect().height - cv.getBoundingClientRect().height;   // テープ以外の部品の高さ
+  const top = card.getBoundingClientRect().top + window.scrollY;
+  const h = Math.max(220, Math.min(560, Math.floor(window.innerHeight - top - others - 12)));
+  if (cv.height !== h) { cv.height = h; cv.style.height = h + 'px'; }
+}
+addEventListener('resize', fitStrip);
+buildTune(); buildAuto(); curveTable(); logOut(); codeOut(); hud(); liveBox(); fitStrip();
+(function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; idleT += dt;
+  if (G) {
+    update(G, dt);
+    if (G.ev) { for (const e of G.ev) snd(e); G.ev.length = 0; }
+    if (G.st === 'PLAY' && G.timeLeft < 10 && Math.floor(G.timeLeft) !== G.lastTick) { G.lastTick = Math.floor(G.timeLeft); snd('tick'); }   // 残り10秒：1秒ごとにピッ（実機と同じ）
+    if (G.st === 'OVER') finish();
+  }
+  render(); hud(); liveBox();
+  requestAnimationFrame(frame);
+})(last);
+</script>
+</body>
+</html>
